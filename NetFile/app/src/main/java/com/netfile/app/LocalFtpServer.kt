@@ -38,7 +38,7 @@ class LocalFtpServer(
                         try {
                             val client = server.accept()
                             Thread { handle(client) }.start()
-                        } catch (_: SocketException) { if (running.get()) throw _ }
+                        } catch (e: SocketException) { if (running.get()) throw e }
                     }
                 }
             } catch (_: Exception) {
@@ -103,7 +103,7 @@ class LocalFtpServer(
                             try { passive?.close() } catch (_: Exception) {}
                             passive = ServerSocket(0)
                             passive!!.soTimeout = 15000
-                            if (command == "EPSV") reply(229, "Entering Extended Passive Mode (||| ${passive!!.localPort} |)")
+                            if (command == "EPSV") reply(229, "Entering Extended Passive Mode (|||${passive!!.localPort}|)")
                             else {
                                 val ip = client.localAddress.address
                                 val octets = ip.map { it.toInt() and 255 }
