@@ -95,7 +95,7 @@ class LocalFtpServer(
                         "CWD", "XCWD" -> {
                             val next = normalize(cwd, arg)
                             val doc = resolve(next)
-                            if (doc?.isDirectory == true) { cwd = next; reply(250, "Directory changed") }
+                            if (next == "/" || doc?.isDirectory == true) { cwd = next; reply(250, "Directory changed") }
                             else reply(550, "Directory not found")
                         }
                         "CDUP" -> { cwd = cwd.substringBeforeLast('/', "").ifBlank { "/" }; reply(200, "OK") }
@@ -113,16 +113,16 @@ class LocalFtpServer(
                         }
                         "LIST", "NLST" -> {
                             if (!authenticated) { reply(530, "Login first"); continue }
-                            val target = normalize(cwd, arg.substringAfterLast(" ", arg).ifBlank { cwd })
-                            val doc = resolve(target)
-                            if (doc == null || !doc.isDirectory) { reply(550, "Directory unavailable"); continue }
+                            val target = normalize(cwd, arg.ifBlank { cwd })
+                            val files = if (target == "/") rootDocs().map { it.second } else resolve(target)?.takeIf { it.isDirectory }?.listFiles()?.toList()
+                            if (files == null) { reply(550, "Directory unavailable"); continue }
                             val dataServer = passive
                             if (dataServer == null) { reply(425, "Use PASV first"); continue }
                             reply(150, "Opening data connection")
                             try {
                                 dataServer.accept().use { data ->
                                     val out = BufferedWriter(OutputStreamWriter(data.getOutputStream(), Charsets.UTF_8))
-                                    for (f in doc.listFiles()) {
+                                    for (f in files) {
                                         val stamp = SimpleDateFormat("MMM dd HH:mm", Locale.US).format(Date(f.lastModified()))
                                         val lineOut = if (command == "NLST") f.name ?: "item"
                                             else "${if (f.isDirectory) "drwxr-xr-xr-x" else "-rw-r--r--"} 1 ftp ftp ${f.length()} $stamp ${f.name ?: "item"}"
