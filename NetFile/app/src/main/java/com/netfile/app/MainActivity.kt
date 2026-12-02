@@ -117,7 +117,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
         if(ftpRunning){
          Text("فعال: ftp://${localWifiIp()}:$ftpPort")
          Text("Username: $ftpUser")
-         OutlinedButton(onClick={stopFtpServer}){Text("Stop Server")}
+         OutlinedButton(onClick={stopFtpServer()}){Text("Stop Server")}
         }else{
          Text("گوشی را به یک یا دو حافظه یا پوشه در شبکه تبدیل کنید.")
          Button(onClick={showFtpSetup=true}){Text("راه‌اندازی FTP Server")}
@@ -171,7 +171,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
      Text("برای دسترسی کامل به حافظه، اندروید ممکن است انتخاب پوشه اصلی را محدود کند؛ در این صورت پوشه موردنظر را انتخاب کنید.",style=MaterialTheme.typography.bodySmall)
     }
    },
-   confirmButton={TextButton(onClick={startFtpServer}){Text("Start Server")}},
+   confirmButton={TextButton(onClick={startFtpServer()}){Text("Start Server")}},
    dismissButton={TextButton(onClick={showFtpSetup=false}){Text("انصراف")}}
   )
   if(showAdd) AlertDialog(onDismissRequest={showAdd=false},title={Text("افزودن حافظه شبکه‌ای")},text={
