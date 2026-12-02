@@ -1,4 +1,5 @@
 package com.netfile.app
+
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,36 +10,115 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
-class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{NetFileApp()}}}
-enum class Protocol{SMB,FTP}
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{AbediNetApp()}}}
 data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun NetFileApp(){
- val ctx=LocalContext.current;val scope= rememberCoroutineScope()
- var proto by remember{mutableStateOf(Protocol.SMB)};var host by remember{mutableStateOf("")};var port by remember{mutableStateOf("445")};var share by remember{mutableStateOf("")};var user by remember{mutableStateOf("")};var pass by remember{mutableStateOf("")};var domain by remember{mutableStateOf("")};var path by remember{mutableStateOf("/")};var rows by remember{mutableStateOf(emptyList<RemoteEntry>())};var connected by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var msg by remember{mutableStateOf("اطلاعات اتصال را وارد کنید")};var selected by remember{mutableStateOf<RemoteEntry?>(null)}
- suspend fun refresh(){rows=withContext(Dispatchers.IO){if(proto==Protocol.FTP)FtpGateway(host,port.toIntOrNull()?:21,user,pass).use{it.list(path)}else SmbGateway(host,share,domain,user,pass).use{it.list(path)}}}
- fun run(block:suspend()->Unit){scope.launch{busy=true;try{block()}catch(e:Exception){connected=false;msg=e.message?:"خطای نامشخص"}finally{busy=false}}}
- val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null&&connected)run{val name=ctx.contentResolver.query(uri,null,null,null,null)?.use{c->val i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&c.moveToFirst())c.getString(i)else null}?:"upload.bin";withContext(Dispatchers.IO){val input=ctx.contentResolver.openInputStream(uri)?:error("فایل خوانده نشد");input.use{if(proto==Protocol.FTP)FtpGateway(host,port.toIntOrNull()?:21,user,pass).use{g->g.upload(path,name,it)}else SmbGateway(host,share,domain,user,pass).use{g->g.upload(path,name,it)}}};refresh();msg="آپلود انجام شد"}}
- val download=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->val item=selected;if(uri!=null&&item!=null&&connected)run{withContext(Dispatchers.IO){val out=ctx.contentResolver.openOutputStream(uri)?:error("فایل مقصد ساخته نشد");out.use{if(proto==Protocol.FTP)FtpGateway(host,port.toIntOrNull()?:21,user,pass).use{g->g.download(path,item.name,it)}else SmbGateway(host,share,domain,user,pass).use{g->g.download(path,item.name,it)}}};msg="دانلود انجام شد"}}
- MaterialTheme{Scaffold(topBar={TopAppBar(title={Text("abediNet")})}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
- Row{FilterChip(proto==Protocol.SMB,{proto=Protocol.SMB;port="445";connected=false;rows=emptyList()},label={Text("SMB")});Spacer(Modifier.width(8.dp));FilterChip(proto==Protocol.FTP,{proto=Protocol.FTP;port="21";connected=false;rows=emptyList()},label={Text("FTP")})}
- OutlinedTextField(host,{host=it},Modifier.fillMaxWidth(),label={Text("IP / Host")},singleLine=true)
- Row{OutlinedTextField(port,{port=it},Modifier.weight(1f),label={Text("Port")},singleLine=true);if(proto==Protocol.SMB)OutlinedTextField(share,{share=it},Modifier.weight(2f),label={Text("Share")},singleLine=true)}
- OutlinedTextField(user,{user=it},Modifier.fillMaxWidth(),label={Text("Username")},singleLine=true);OutlinedTextField(pass,{pass=it},Modifier.fillMaxWidth(),label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation());if(proto==Protocol.SMB)OutlinedTextField(domain,{domain=it},Modifier.fillMaxWidth(),label={Text("Domain (optional)")},singleLine=true)
- OutlinedTextField(path,{path=it},Modifier.fillMaxWidth(),label={Text("Remote folder")},singleLine=true)
- Row{Button(enabled=!busy&&host.isNotBlank()&&(proto==Protocol.FTP||share.isNotBlank()),onClick={if(proto==Protocol.SMB)path="/";run{refresh();connected=true;msg="اتصال برقرار شد"}},modifier=Modifier.weight(1f)){Text(if(busy)"..." else "اتصال")};OutlinedButton(enabled=connected&&!busy,onClick={upload.launch(arrayOf("*/*"))}){Text("آپلود")}}
- Text(msg);Text("فایل‌ها و پوشه‌ها: ${rows.size}")
- LazyColumn(Modifier.weight(1f)){items(rows,key={it.name}){item->ListItem(headlineContent={Text(item.name)},leadingContent={Icon(if(item.directory)Icons.Default.Folder else Icons.Default.InsertDriveFile,null)},trailingContent={if(!item.directory)IconButton(onClick={selected=item;download.launch(item.name)}){Icon(Icons.Default.Download,"دانلود")}},modifier=Modifier.clickable(enabled=item.directory){path=path.trimEnd('/')+"/"+item.name;run{refresh()}});HorizontalDivider()}}
-}}}}
+@Composable fun AbediNetApp(){
+ val ctx=LocalContext.current
+ val store= remember { ConnectionStore(ctx) }
+ val scope= rememberCoroutineScope()
+ var connections by remember { mutableStateOf(store.load()) }
+ var active by remember { mutableStateOf<SavedConnection?>(null) }
+ var rows by remember { mutableStateOf(emptyList<RemoteEntry>()) }
+ var path by remember { mutableStateOf("/") }
+ var busy by remember { mutableStateOf(false) }
+ var message by remember { mutableStateOf("برای شروع یک حافظه شبکه‌ای اضافه یا جست‌وجو کنید.") }
+ var showAdd by remember { mutableStateOf(false) }
+ var protocol by remember { mutableStateOf("SMB") }
+ var name by remember { mutableStateOf("") }
+ var host by remember { mutableStateOf("") }
+ var port by remember { mutableStateOf("445") }
+ var share by remember { mutableStateOf("") }
+ var username by remember { mutableStateOf("") }
+ var password by remember { mutableStateOf("") }
+ var domain by remember { mutableStateOf("") }
+ var remotePath by remember { mutableStateOf("/") }
+ var discovered by remember { mutableStateOf(emptyList<String>()) }
+ var showFound by remember { mutableStateOf(false) }
+ var selected by remember { mutableStateOf<RemoteEntry?>(null) }
+
+ fun persist(list:List<SavedConnection>){connections=list;store.save(list)}
+ fun report(block:suspend()->Unit){scope.launch{busy=true;try{block()}catch(e:Exception){message=e.message?: "خطای نامشخص"}finally{busy=false}}}
+ suspend fun listFiles(c:SavedConnection,p:String):List<RemoteEntry> = withContext(Dispatchers.IO){
+   if(c.protocol=="FTP") FtpGateway(c.host,c.port,c.username,c.password).use{it.list(p)}
+   else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{it.list(p)}
+ }
+ fun connect(c:SavedConnection){report{val found=listFiles(c,c.remotePath);active=c;path=c.remotePath;rows=found;message="اتصال به ${c.name} برقرار شد"}}
+ val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->val c=active;if(uri!=null&&c!=null)report{val fileName=ctx.contentResolver.query(uri,null,null,null,null)?.use{cur->val i=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&cur.moveToFirst())cur.getString(i)else null}?:"upload.bin";withContext(Dispatchers.IO){val input=ctx.contentResolver.openInputStream(uri)?:error("فایل خوانده نشد");input.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.upload(path,fileName,it)}else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{g->g.upload(path,fileName,it)}}};rows=listFiles(c,path);message="آپلود انجام شد"}}
+ val download=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->val c=active;val item=selected;if(uri!=null&&c!=null&&item!=null)report{withContext(Dispatchers.IO){val out=ctx.contentResolver.openOutputStream(uri)?:error("فایل مقصد ساخته نشد");out.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.download(path,item.name,it)}else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{g->g.download(path,item.name,it)}}};message="دانلود انجام شد"}}
+
+ MaterialTheme {
+  Scaffold(topBar={TopAppBar(title={Text("abediNet")},navigationIcon={if(active!=null)IconButton(onClick={active=null;rows=emptyList();message="حافظه‌های شبکه‌ای"}){Icon(Icons.Default.ArrowBack,"بازگشت")}})}){padding->
+   Column(Modifier.fillMaxSize().padding(padding).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    if(active==null){
+      Text("Network Storage",style=MaterialTheme.typography.titleLarge)
+      Text("حافظه‌های شبکه‌ای ذخیره‌شده",style=MaterialTheme.typography.bodyMedium)
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       Button(onClick={showAdd=true;protocol="SMB";port="445";host="";name="";share="";username="";password="";remotePath="/"}){Icon(Icons.Default.Add,null);Spacer(Modifier.width(5.dp));Text("Add")}
+       OutlinedButton(enabled=!busy,onClick={report{message="در حال جست‌وجوی دستگاه‌های SMB...";discovered=NetworkDiscovery.findSmbHosts(ctx);showFound=true;message="جست‌وجو تمام شد: ${discovered.size} دستگاه پیدا شد"}}){Icon(Icons.Default.WifiFind,null);Spacer(Modifier.width(5.dp));Text("جست‌وجوی SMB")}
+      }
+      if(connections.isEmpty())Text("هنوز اتصالی ذخیره نشده است.")
+      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+       items(connections,key={it.id}){c->
+        Card(Modifier.fillMaxWidth().clickable{connect(c)}){
+         Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+          Icon(if(c.protocol=="SMB")Icons.Default.Computer else Icons.Default.Cloud,null)
+          Column(Modifier.weight(1f)){Text(c.name,style=MaterialTheme.typography.titleMedium);Text("${c.protocol} • ${c.host}${if(c.protocol=="SMB")"/${c.share}" else ":${c.port}"}",style=MaterialTheme.typography.bodySmall)}
+          IconButton(onClick={persist(connections.filterNot{it.id==c.id});message="اتصال حذف شد"}){Icon(Icons.Default.Delete,"حذف")}
+         }
+        }
+       }
+      }
+    } else {
+      Text(active!!.name,style=MaterialTheme.typography.titleLarge)
+      Text("${active!!.protocol} • ${active!!.host}${if(active!!.protocol=="SMB")"/${active!!.share}" else ":${active!!.port}"}")
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       OutlinedButton(onClick={path=path.substringBeforeLast('/',"").ifBlank{"/"};report{rows=listFiles(active!!,path)}}){Text("بالا")}
+       Button(onClick={upload.launch(arrayOf("*/*"))}){Text("آپلود")}
+       OutlinedButton(onClick={report{rows=listFiles(active!!,path)}}){Text("تازه‌سازی")}
+      }
+      Text("مسیر: $path")
+      LazyColumn(Modifier.weight(1f)){items(rows,key={it.name}){item->ListItem(headlineContent={Text(item.name)},supportingContent={if(!item.directory)Text("${item.size} bytes")},leadingContent={Icon(if(item.directory)Icons.Default.Folder else Icons.Default.InsertDriveFile,null)},trailingContent={if(!item.directory)IconButton(onClick={selected=item;download.launch(item.name)}){Icon(Icons.Default.Download,"دانلود")}},modifier=Modifier.clickable(enabled=item.directory){path=path.trimEnd('/')+"/"+item.name;report{rows=listFiles(active!!,path)}});HorizontalDivider()}}
+    }
+    if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+   }
+  }
+  if(showAdd) AlertDialog(onDismissRequest={showAdd=false},title={Text("افزودن حافظه شبکه‌ای")},text={
+   Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(protocol=="SMB",{protocol="SMB";port="445"},label={Text("SMB")});FilterChip(protocol=="FTP",{protocol="FTP";port="21"},label={Text("FTP")})}
+    OutlinedTextField(name,{name=it},label={Text("نام نمایشی")},singleLine=true)
+    OutlinedTextField(host,{host=it},label={Text("آدرس یا IP سرور")},singleLine=true)
+    if(protocol=="FTP")OutlinedTextField(port,{port=it},label={Text("Port")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+    if(protocol=="SMB")OutlinedTextField(share,{share=it},label={Text("Share name")},singleLine=true)
+    OutlinedTextField(username,{username=it},label={Text("Username (اختیاری)")},singleLine=true)
+    OutlinedTextField(password,{password=it},label={Text("Password (اختیاری)")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
+    if(protocol=="SMB")OutlinedTextField(domain,{domain=it},label={Text("Domain (اختیاری)")},singleLine=true)
+    OutlinedTextField(remotePath,{remotePath=it},label={Text("مسیر اولیه")},singleLine=true)
+   }
+  },confirmButton={TextButton(onClick={
+   if(name.isBlank()||host.isBlank()||(protocol=="SMB"&&share.isBlank())){message="نام، آدرس و نام Share را وارد کنید"}
+   else {val c=SavedConnection(UUID.randomUUID().toString(),name,protocol,host,port.toIntOrNull()?:if(protocol=="SMB")445 else 21,share,username,password,domain,remotePath.ifBlank{"/"});persist(connections+c);showAdd=false;message="اتصال ذخیره شد"}
+  }){Text("ذخیره")}},dismissButton={TextButton(onClick={showAdd=false}){Text("انصراف")}})
+  if(showFound)AlertDialog(onDismissRequest={showFound=false},title={Text("دستگاه‌های SMB پیدا شده")},text={
+   if(discovered.isEmpty())Text("دستگاهی با پورت SMB در شبکه پیدا نشد.")
+   else LazyColumn(Modifier.heightIn(max=300.dp)){items(discovered){ip->ListItem(headlineContent={Text(ip)},supportingContent={Text("برای افزودن، IP را انتخاب کنید")},modifier=Modifier.clickable{host=ip;if(name.isBlank())name="SMB $ip";showFound=false;showAdd=true;protocol="SMB";port="445"})}}
+  },confirmButton={TextButton(onClick={showFound=false}){Text("بستن")}})
+ }
+}
