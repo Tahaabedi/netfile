@@ -44,7 +44,6 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
  var name by remember { mutableStateOf("") }
  var host by remember { mutableStateOf("") }
  var port by remember { mutableStateOf("445") }
- var share by remember { mutableStateOf("") }
  var username by remember { mutableStateOf("") }
  var password by remember { mutableStateOf("") }
  var domain by remember { mutableStateOf("") }
@@ -70,7 +69,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
       Text("Network Storage",style=MaterialTheme.typography.titleLarge)
       Text("حافظه‌های شبکه‌ای ذخیره‌شده",style=MaterialTheme.typography.bodyMedium)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       Button(onClick={showAdd=true;protocol="SMB";port="445";host="";name="";share="";username="";password="";remotePath="/"}){Icon(Icons.Default.Add,null);Spacer(Modifier.width(5.dp));Text("Add")}
+       Button(onClick={showAdd=true;protocol="SMB";port="445";host="";name="";username="";password="";remotePath="/"}){Icon(Icons.Default.Add,null);Spacer(Modifier.width(5.dp));Text("Add")}
        OutlinedButton(enabled=!busy,onClick={report{message="در حال جست‌وجوی دستگاه‌های SMB...";discovered=NetworkDiscovery.findSmbHosts(ctx);showFound=true;message="جست‌وجو تمام شد: ${discovered.size} دستگاه پیدا شد"}}){Icon(Icons.Default.WifiFind,null);Spacer(Modifier.width(5.dp));Text("جست‌وجوی SMB")}
       }
       if(connections.isEmpty())Text("هنوز اتصالی ذخیره نشده است.")
@@ -79,7 +78,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
         Card(Modifier.fillMaxWidth().clickable{connect(c)}){
          Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
           Icon(if(c.protocol=="SMB")Icons.Default.Computer else Icons.Default.Cloud,null)
-          Column(Modifier.weight(1f)){Text(c.name,style=MaterialTheme.typography.titleMedium);Text("${c.protocol} • ${c.host}${if(c.protocol=="SMB")"/${c.share}" else ":${c.port}"}",style=MaterialTheme.typography.bodySmall)}
+          Column(Modifier.weight(1f)){Text(c.name,style=MaterialTheme.typography.titleMedium);Text("${c.protocol} • ${c.host}${if(c.protocol=="FTP")":${c.port}" else ""}",style=MaterialTheme.typography.bodySmall)}
           IconButton(onClick={persist(connections.filterNot{it.id==c.id});message="اتصال حذف شد"}){Icon(Icons.Default.Delete,"حذف")}
          }
         }
@@ -87,7 +86,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
       }
     } else {
       Text(active!!.name,style=MaterialTheme.typography.titleLarge)
-      Text("${active!!.protocol} • ${active!!.host}${if(active!!.protocol=="SMB")"/${active!!.share}" else ":${active!!.port}"}")
+      Text("${active!!.protocol} • ${active!!.host}${if(active!!.protocol=="FTP")":${active!!.port}" else ""}")
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        OutlinedButton(onClick={path=path.substringBeforeLast('/',"").ifBlank{"/"};report{rows=listFiles(active!!,path)}}){Text("بالا")}
        Button(onClick={upload.launch(arrayOf("*/*"))}){Text("آپلود")}
@@ -106,15 +105,14 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
     OutlinedTextField(name,{name=it},label={Text("نام نمایشی")},singleLine=true)
     OutlinedTextField(host,{host=it},label={Text("آدرس یا IP سرور")},singleLine=true)
     if(protocol=="FTP")OutlinedTextField(port,{port=it},label={Text("Port")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
-    if(protocol=="SMB")OutlinedTextField(share,{share=it},label={Text("Share name")},singleLine=true)
     OutlinedTextField(username,{username=it},label={Text("Username (اختیاری)")},singleLine=true)
     OutlinedTextField(password,{password=it},label={Text("Password (اختیاری)")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
     if(protocol=="SMB")OutlinedTextField(domain,{domain=it},label={Text("Domain (اختیاری)")},singleLine=true)
     OutlinedTextField(remotePath,{remotePath=it},label={Text("مسیر اولیه")},singleLine=true)
    }
   },confirmButton={TextButton(onClick={
-   if(name.isBlank()||host.isBlank()||(protocol=="SMB"&&share.isBlank())){message="نام، آدرس و نام Share را وارد کنید"}
-   else {val c=SavedConnection(UUID.randomUUID().toString(),name,protocol,host,port.toIntOrNull()?:if(protocol=="SMB")445 else 21,share,username,password,domain,remotePath.ifBlank{"/"});persist(connections+c);showAdd=false;message="اتصال ذخیره شد"}
+   if(name.isBlank()||host.isBlank()){message="نام و آدرس سرور را وارد کنید"}
+   else {val c=SavedConnection(UUID.randomUUID().toString(),name,protocol,host,port.toIntOrNull()?:if(protocol=="SMB")445 else 21,"",username,password,domain,remotePath.ifBlank{"/"});persist(connections+c);showAdd=false;message="اتصال ذخیره شد"}
   }){Text("ذخیره")}},dismissButton={TextButton(onClick={showAdd=false}){Text("انصراف")}})
   if(showFound)AlertDialog(onDismissRequest={showFound=false},title={Text("دستگاه‌های SMB پیدا شده")},text={
    if(discovered.isEmpty())Text("دستگاهی با پورت SMB در شبکه پیدا نشد.")
