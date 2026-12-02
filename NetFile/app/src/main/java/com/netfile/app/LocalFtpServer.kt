@@ -71,6 +71,7 @@ class LocalFtpServer(
             val writer = BufferedWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8))
             fun reply(code: Int, text: String) { writer.write("$code $text\r\n"); writer.flush() }
             var authenticated = false
+            var pendingUser = ""
             var cwd = "/"
             var passive: ServerSocket? = null
             reply(220, "abediNet FTP Server ready")
@@ -80,9 +81,9 @@ class LocalFtpServer(
                     val command = line.substringBefore(' ').uppercase(Locale.ROOT)
                     val arg = line.substringAfter(' ', "").trim()
                     when (command) {
-                        "USER" -> { reply(331, "Password required") }
+                        "USER" -> { pendingUser = arg; reply(331, "Password required") }
                         "PASS" -> {
-                            authenticated = username.isNotEmpty() && arg == password
+                            authenticated = username.isNotEmpty() && pendingUser == username && arg == password
                             if (authenticated) reply(230, "Login successful") else reply(530, "Authentication failed")
                         }
                         "QUIT" -> { reply(221, "Goodbye"); break }
