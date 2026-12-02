@@ -1,4 +1,4 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
- <background android:drawable="#071B49"/>
+ <background android:drawable="@color/abedinet_icon_bg"/>
  <foreground android:drawable="@drawable/ic_abedinet"/>
 </adaptive-icon>
