@@ -153,7 +153,7 @@ class LocalFtpServer(
                                             ?: throw IllegalStateException("Cannot read file")
                                     } else {
                                         val existing = parent.findFile(fileName)
-                                        if (existing != null) parent.deleteFile(existing)
+                                        if (existing != null) existing.delete()
                                         val file = parent.createFile("application/octet-stream", fileName) ?: throw IllegalStateException("Cannot create file")
                                         context.contentResolver.openOutputStream(file.uri, "w")?.use { output -> data.getInputStream().copyTo(output) }
                                             ?: throw IllegalStateException("Cannot write file")
