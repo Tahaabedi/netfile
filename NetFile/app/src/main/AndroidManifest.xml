@@ -3,7 +3,10 @@
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
  <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="abediNet" android:icon="@mipmap/ic_abedinet" android:roundIcon="@mipmap/ic_abedinet" android:usesCleartextTraffic="true" android:allowBackup="false" android:supportsRtl="true">
+  <service android:name=".FtpServerService" android:exported="false" android:foregroundServiceType="dataSync"/>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  </application>
 </manifest>
