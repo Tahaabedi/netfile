@@ -56,11 +56,11 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
  fun report(block:suspend()->Unit){scope.launch{busy=true;try{block()}catch(e:Exception){message=e.message?: "خطای نامشخص"}finally{busy=false}}}
  suspend fun listFiles(c:SavedConnection,p:String):List<RemoteEntry> = withContext(Dispatchers.IO){
    if(c.protocol=="FTP") FtpGateway(c.host,c.port,c.username,c.password).use{it.list(p)}
-   else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{it.list(p)}
+   else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{it.list(p)}
  }
  fun connect(c:SavedConnection){report{val found=listFiles(c,c.remotePath);active=c;path=c.remotePath;rows=found;message="اتصال به ${c.name} برقرار شد"}}
- val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->val c=active;if(uri!=null&&c!=null)report{val fileName=ctx.contentResolver.query(uri,null,null,null,null)?.use{cur->val i=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&cur.moveToFirst())cur.getString(i)else null}?:"upload.bin";withContext(Dispatchers.IO){val input=ctx.contentResolver.openInputStream(uri)?:error("فایل خوانده نشد");input.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.upload(path,fileName,it)}else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{g->g.upload(path,fileName,it)}}};rows=listFiles(c,path);message="آپلود انجام شد"}}
- val download=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->val c=active;val item=selected;if(uri!=null&&c!=null&&item!=null)report{withContext(Dispatchers.IO){val out=ctx.contentResolver.openOutputStream(uri)?:error("فایل مقصد ساخته نشد");out.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.download(path,item.name,it)}else SmbGateway(c.host,c.share,c.domain,c.username,c.password).use{g->g.download(path,item.name,it)}}};message="دانلود انجام شد"}}
+ val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->val c=active;if(uri!=null&&c!=null)report{val fileName=ctx.contentResolver.query(uri,null,null,null,null)?.use{cur->val i=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&cur.moveToFirst())cur.getString(i)else null}?:"upload.bin";withContext(Dispatchers.IO){val input=ctx.contentResolver.openInputStream(uri)?:error("فایل خوانده نشد");input.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.upload(path,fileName,it)}else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{g->g.upload(path,fileName,it)}}};rows=listFiles(c,path);message="آپلود انجام شد"}}
+ val download=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->val c=active;val item=selected;if(uri!=null&&c!=null&&item!=null)report{withContext(Dispatchers.IO){val out=ctx.contentResolver.openOutputStream(uri)?:error("فایل مقصد ساخته نشد");out.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.download(path,item.name,it)}else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{g->g.download(path,item.name,it)}}};message="دانلود انجام شد"}}
 
  MaterialTheme {
   Scaffold(topBar={TopAppBar(title={Text("abediNet")},navigationIcon={if(active!=null)IconButton(onClick={active=null;rows=emptyList();message="حافظه‌های شبکه‌ای"}){Icon(Icons.Default.ArrowBack,"بازگشت")}})}){padding->
@@ -78,7 +78,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
         Card(Modifier.fillMaxWidth().clickable{connect(c)}){
          Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
           Icon(if(c.protocol=="SMB")Icons.Default.Computer else Icons.Default.Cloud,null)
-          Column(Modifier.weight(1f)){Text(c.name,style=MaterialTheme.typography.titleMedium);Text("${c.protocol} • ${c.host}${if(c.protocol=="FTP")":${c.port}" else ""}",style=MaterialTheme.typography.bodySmall)}
+          Column(Modifier.weight(1f)){Text(c.name,style=MaterialTheme.typography.titleMedium);Text("${c.protocol} • ${c.host}${":${c.port}"}",style=MaterialTheme.typography.bodySmall)}
           IconButton(onClick={persist(connections.filterNot{it.id==c.id});message="اتصال حذف شد"}){Icon(Icons.Default.Delete,"حذف")}
          }
         }
@@ -86,7 +86,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
       }
     } else {
       Text(active!!.name,style=MaterialTheme.typography.titleLarge)
-      Text("${active!!.protocol} • ${active!!.host}${if(active!!.protocol=="FTP")":${active!!.port}" else ""}")
+      Text("${active!!.protocol} • ${active!!.host}${":${active!!.port}"}")
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        OutlinedButton(onClick={path=path.substringBeforeLast('/',"").ifBlank{"/"};report{rows=listFiles(active!!,path)}}){Text("بالا")}
        Button(onClick={upload.launch(arrayOf("*/*"))}){Text("آپلود")}
@@ -104,7 +104,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(protocol=="SMB",{protocol="SMB";port="445"},label={Text("SMB")});FilterChip(protocol=="FTP",{protocol="FTP";port="21"},label={Text("FTP")})}
     OutlinedTextField(name,{name=it},label={Text("نام نمایشی")},singleLine=true)
     OutlinedTextField(host,{host=it},label={Text("آدرس یا IP سرور")},singleLine=true)
-    if(protocol=="FTP")OutlinedTextField(port,{port=it},label={Text("Port")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+    OutlinedTextField(port,{port=it},label={Text(if(protocol=="SMB")"Port (پیش‌فرض 445)" else "Port (پیش‌فرض 21)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
     OutlinedTextField(username,{username=it},label={Text("Username (اختیاری)")},singleLine=true)
     OutlinedTextField(password,{password=it},label={Text("Password (اختیاری)")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
     if(protocol=="SMB")OutlinedTextField(domain,{domain=it},label={Text("Domain (اختیاری)")},singleLine=true)
