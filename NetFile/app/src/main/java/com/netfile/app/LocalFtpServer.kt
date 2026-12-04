@@ -15,6 +15,7 @@ import java.net.SocketException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.webkit.MimeTypeMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalFtpServer(
@@ -242,8 +243,10 @@ class LocalFtpServer(
                                         }
                                     } else {
                                         val existing = parent.findFile(fileName)
-                                        if (existing != null) existing.delete()
-                                        val file = parent.createFile("application/octet-stream", fileName) ?: error("Cannot create file")
+                                        if (existing != null && !existing.delete()) error("Cannot replace existing file")
+                                        val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                                        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+                                        val file = parent.createFile(mime, fileName) ?: error("Cannot create file")
                                         val output = context.contentResolver.openOutputStream(file.uri, "w") ?: error("Cannot write file")
                                         output.use { sink ->
                                             data.getInputStream().copyTo(sink)
