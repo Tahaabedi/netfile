@@ -30,6 +30,21 @@ import java.util.UUID
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{AbediNetApp()}}}
 data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
 
+private fun fileMime(name:String):String {
+ val ext=name.substringAfterLast('.', "").lowercase()
+ return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+}
+private fun fileTypeLabel(name:String):String {
+ val ext=name.substringAfterLast('.', "").uppercase()
+ return if(ext.isBlank() || ext==name.uppercase()) "نوع نامشخص" else "فرمت $ext"
+}
+private fun sizeLabel(bytes:Long):String = when {
+ bytes < 1024 -> "$bytes B"
+ bytes < 1024*1024 -> String.format(java.util.Locale.US,"%.1f KB",bytes/1024.0)
+ bytes < 1024L*1024*1024 -> String.format(java.util.Locale.US,"%.1f MB",bytes/(1024.0*1024))
+ else -> String.format(java.util.Locale.US,"%.2f GB",bytes/(1024.0*1024*1024))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun AbediNetApp(){
  val ctx=LocalContext.current
@@ -149,7 +164,7 @@ data class RemoteEntry(val name:String,val directory:Boolean,val size:Long=0L)
        OutlinedButton(onClick={report{rows=listFiles(active!!,path)}}){Text("تازه‌سازی")}
       }
       Text("مسیر: $path")
-      LazyColumn(Modifier.weight(1f)){items(rows,key={it.name}){item->ListItem(headlineContent={Text(item.name)},supportingContent={if(!item.directory)Text("${item.size} bytes")},leadingContent={Icon(if(item.directory)Icons.Default.Folder else Icons.Default.InsertDriveFile,null)},trailingContent={if(!item.directory)IconButton(onClick={selected=item;download.launch(item.name)}){Icon(Icons.Default.Download,"دانلود")}},modifier=Modifier.clickable(enabled=item.directory){path=path.trimEnd('/')+"/"+item.name;report{rows=listFiles(active!!,path)}});HorizontalDivider()}}
+      LazyColumn(Modifier.weight(1f)){items(rows,key={it.name}){item->ListItem(headlineContent={Text(item.name)},supportingContent={if(!item.directory)Text("${fileTypeLabel(item.name)} • ${sizeLabel(item.size)}")},leadingContent={Icon(if(item.directory)Icons.Default.Folder else Icons.Default.InsertDriveFile,null)},trailingContent={if(!item.directory)IconButton(onClick={selected=item;download.launch(item.name)}){Icon(Icons.Default.Download,"دانلود")}},modifier=Modifier.clickable{if(item.directory){path=path.trimEnd('/')+"/"+item.name;report{rows=listFiles(active!!,path)}}else{selected=item;download.launch(item.name)}});HorizontalDivider()}}
     }
     if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
