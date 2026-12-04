@@ -117,7 +117,27 @@ private fun sizeLabel(bytes:Long):String = when {
    else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{it.list(p)}
  }
  fun connect(c:SavedConnection){report{val found=listFiles(c,c.remotePath);active=c;path=c.remotePath;rows=found;message="اتصال به ${c.name} برقرار شد"}}
- val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->val c=active;if(uri!=null&&c!=null)report{val fileName=ctx.contentResolver.query(uri,null,null,null,null)?.use{cur->val i=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&cur.moveToFirst())cur.getString(i)else null}?:"upload.bin";withContext(Dispatchers.IO){val input=ctx.contentResolver.openInputStream(uri)?:error("فایل خوانده نشد");input.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.upload(path,fileName,it)}else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{g->g.upload(path,fileName,it)}}};rows=listFiles(c,path);message="آپلود انجام شد"}}
+ val upload=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->
+  val c=active
+  if(uri!=null&&c!=null)report{
+   val displayName=ctx.contentResolver.query(uri,null,null,null,null)?.use{cur->
+    val i=cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+    if(i>=0&&cur.moveToFirst())cur.getString(i)else null
+   }?: "upload"
+   val mime=ctx.contentResolver.getType(uri)
+   val extension=android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+   val fileName=if(!displayName.contains('.')&&!extension.isNullOrBlank()) "$displayName.$extension" else displayName
+   withContext(Dispatchers.IO){
+    val input=ctx.contentResolver.openInputStream(uri)?:error("فایل از حافظه گوشی خوانده نشد")
+    input.use{
+     if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.upload(path,fileName,it)}
+     else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{g->g.upload(path,fileName,it)}
+    }
+   }
+   rows=listFiles(c,path)
+   message="آپلود فایل $fileName انجام شد"
+  }
+ }
  val download=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->val c=active;val item=selected;if(uri!=null&&c!=null&&item!=null)report{withContext(Dispatchers.IO){val out=ctx.contentResolver.openOutputStream(uri)?:error("فایل مقصد ساخته نشد");out.use{if(c.protocol=="FTP")FtpGateway(c.host,c.port,c.username,c.password).use{g->g.download(path,item.name,it)}else SmbGateway(c.host,c.port,c.domain,c.username,c.password).use{g->g.download(path,item.name,it)}}};message="دانلود انجام شد"}}
 
  MaterialTheme {
