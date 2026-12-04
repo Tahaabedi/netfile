@@ -182,7 +182,11 @@ class LocalFtpServer(
                                         val lineOut = when (command) {
                                             "NLST" -> fileName
                                             "MLSD" -> "type=${if (f.isDirectory) "dir" else "file"};size=${f.length()};modify=$stamp; $fileName"
-                                            else -> "${if (f.isDirectory) "drwxr-xr-xr-x" else "-rw-r--r--"} 1 ftp ftp ${f.length()} ${SimpleDateFormat("MMM dd HH:mm", Locale.US).format(Date(f.lastModified()))} $fileName"
+                                            else -> {
+                                                val date = SimpleDateFormat("MM-dd-yy  hh:mma", Locale.US).format(Date(f.lastModified()))
+                                                if (f.isDirectory) "$date       <DIR>          $fileName"
+                                                else "$date                   ${f.length()} $fileName"
+                                            }
                                         }
                                         out.write(lineOut + "\r\n")
                                     }
